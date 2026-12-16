@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Film Arşivim</title>
+  <meta name="theme-color" content="#111318">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Arşivim">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-row">
+      <h1>Film Arşivim</h1>
+      <button class="icon-btn" id="btn-settings" aria-label="Ayarlar">⚙︎</button>
+    </div>
+    <input type="search" id="filter-text" placeholder="Arşivde ara…" autocomplete="off">
+    <div class="chips" id="type-chips">
+      <button class="chip active" data-type="all">Tümü</button>
+      <button class="chip" data-type="movie">Filmler</button>
+      <button class="chip" data-type="series">Diziler</button>
+    </div>
+    <div class="toolbar">
+      <select id="filter-status" aria-label="Durum">
+        <option value="all">Hepsi</option>
+        <option value="watched">İzlediklerim</option>
+        <option value="towatch">İzleyeceklerim</option>
+      </select>
+      <select id="sort" aria-label="Sıralama">
+        <option value="added">Son eklenen</option>
+        <option value="imdb">IMDb puanı</option>
+        <option value="mine">Benim puanım</option>
+        <option value="title">Ada göre</option>
+        <option value="year">Yıla göre</option>
+      </select>
+    </div>
+  </header>
+
+  <main>
+    <p class="stats" id="stats"></p>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty" hidden>
+      <p>Arşivin boş.</p>
+      <p>Sağ alttaki <b>+</b> ile film veya dizi ekle.</p>
+    </div>
+  </main>
+
+  <button class="fab" id="btn-add" aria-label="Ekle">+</button>
+
+  <!-- Ekleme -->
+  <dialog id="dlg-add" class="sheet">
+    <div class="sheet-head">
+      <h2>Ekle</h2>
+      <button class="icon-btn" data-close>✕</button>
+    </div>
+    <div class="seg" id="add-mode">
+      <button class="active" data-mode="single">Ara</button>
+      <button data-mode="bulk">Liste yapıştır</button>
+    </div>
+
+    <form id="form-search" class="add-pane" data-pane="single">
+      <div class="row">
+        <input type="search" id="q" placeholder="Film veya dizi adı (İngilizce/orijinal)" autocomplete="off" required>
+      </div>
+      <div class="row">
+        <select id="q-type">
+          <option value="">Film + Dizi</option>
+          <option value="movie">Sadece film</option>
+          <option value="series">Sadece dizi</option>
+        </select>
+        <input type="number" id="q-year" placeholder="Yıl" inputmode="numeric" min="1880" max="2100">
+        <button type="submit" class="btn primary">Ara</button>
+      </div>
+      <div id="results" class="results"></div>
+    </form>
+
+    <form id="form-bulk" class="add-pane" data-pane="bulk" hidden>
+      <p class="hint">Her satıra bir başlık yaz. İstersen yılı da ekle: <code>Inception (2010)</code>. Her satır için en iyi eşleşme eklenir.</p>
+      <textarea id="bulk-text" rows="8" placeholder="The Godfather&#10;Breaking Bad&#10;Dune (2021)"></textarea>
+      <button type="submit" class="btn primary wide">Hepsini ekle</button>
+      <div id="bulk-log" class="bulk-log"></div>
+    </form>
+  </dialog>
+
+  <!-- Detay -->
+  <dialog id="dlg-detail" class="sheet tall">
+    <div class="sheet-head">
+      <span></span>
+      <button class="icon-btn" data-close>✕</button>
+    </div>
+    <div id="detail-body"></div>
+  </dialog>
+
+  <!-- Ayarlar -->
+  <dialog id="dlg-settings" class="sheet">
+    <div class="sheet-head">
+      <h2>Ayarlar</h2>
+      <button class="icon-btn" data-close>✕</button>
+    </div>
+    <label class="field">
+      <span>OMDb API anahtarı</span>
+      <input type="text" id="api-key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ör. a1b2c3d4">
+    </label>
+    <p class="hint">IMDb verileri (afiş, konu, puanlar) <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">omdbapi.com</a> üzerinden gelir. Ücretsiz anahtarı oradan al (günde 1000 sorgu), e-postandaki bağlantıyla etkinleştir ve buraya yapıştır.</p>
+    <button class="btn primary wide" id="btn-save-key">Kaydet</button>
+
+    <h3>Yedekleme</h3>
+    <div class="row">
+      <button class="btn" id="btn-export">Dışa aktar (JSON)</button>
+      <label class="btn">İçe aktar<input type="file" id="file-import" accept="application/json,.json" hidden></label>
+    </div>
+    <button class="btn wide" id="btn-refresh-all">Tüm puanları güncelle</button>
+    <p class="hint" id="settings-msg"></p>
+  </dialog>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
