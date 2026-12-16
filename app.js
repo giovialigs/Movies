@@ -14,6 +14,8 @@ function load() {
 }
 function save() { localStorage.setItem(LS_ITEMS, JSON.stringify(items)); }
 function apiKey() { return (localStorage.getItem(LS_KEY) || '').trim(); }
+const LS_TMDB = 'arsiv.tmdbKey';
+function tmdbKey() { return (localStorage.getItem(LS_TMDB) || '').trim(); }
 
 /* ===== Yardımcılar ===== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -55,13 +57,36 @@ function searchTitles(q, type, year) {
 }
 
 function fetchDetail(imdbID) {
-  return omdb({ i: imdbID, plot: 'full' }).then(toItem);
+  return omdb({ i: imdbID, plot: 'full' }).then(toItem).then(withTurkish);
 }
 
 function fetchByTitle(title, year) {
   const p = { t: title, plot: 'full' };
   if (year) p.y = year;
-  return omdb(p).then(toItem);
+  return omdb(p).then(toItem).then(withTurkish);
+}
+
+/* ===== TMDB (Türkçe konu ve ad) ===== */
+async function tmdbFind(imdbID, key = tmdbKey()) {
+  const url = new URL(`https://api.themoviedb.org/3/find/${encodeURIComponent(imdbID)}`);
+  url.search = new URLSearchParams({ external_source: 'imdb_id', language: 'tr-TR' });
+  const opts = {};
+  // Kısa anahtar = v3 "API Key", uzun anahtar = v4 "Read Access Token"
+  if (key.length > 40) opts.headers = { Authorization: 'Bearer ' + key };
+  else url.searchParams.set('api_key', key);
+  const res = await fetch(url, opts);
+  if (res.status === 401) throw new Error('TMDB anahtarı geçersiz.');
+  if (!res.ok) throw new Error('TMDB yanıt vermedi.');
+  const d = await res.json();
+  const r = (d.movie_results || [])[0] || (d.tv_results || [])[0];
+  return r ? { plotTr: (r.overview || '').trim(), titleTr: (r.title || r.name || '').trim() } : {};
+}
+
+// Türkçe bilgi alınamazsa İngilizce veriyle devam edilir
+async function withTurkish(item) {
+  if (!tmdbKey()) return item;
+  try { return { ...item, ...(await tmdbFind(item.id)) }; }
+  catch { return item; }
 }
 
 function toItem(d) {
@@ -114,7 +139,7 @@ function filtered() {
   let list = items.filter(x =>
     (ui.type === 'all' || x.type === ui.type) &&
     (ui.status === 'all' || (ui.status === 'watched') === !!x.watched) &&
-    (!t || [x.title, x.genre, x.director, x.actors, x.year, x.note]
+    (!t || [x.title, x.titleTr, x.genre, x.director, x.actors, x.year, x.note]
       .some(v => String(v || '').toLocaleLowerCase('tr').includes(t))));
   const by = {
     added: (a, b) => (b.addedAt || 0) - (a.addedAt || 0),
@@ -151,6 +176,7 @@ function render() {
       ${x.myRating ? `<span class="badge mine">${x.myRating}</span>` : ''}
       ${x.watched ? '<span class="seen">✓</span>' : ''}
       <div class="t">${esc(x.title)}</div>
+      ${x.titleTr && x.titleTr !== x.title ? `<div class="m tr">${esc(x.titleTr)}</div>` : ''}
       <div class="m">${esc(x.year)} · ${x.type === 'series' ? 'Dizi' : 'Film'}</div>
     </div>`).join('');
 
@@ -164,8 +190,14 @@ function render() {
 }
 
 /* ===== Ekleme ===== */
-function openAdd() {
+function clearSearch() {
+  $('#q').value = '';
+  $('#q-year').value = '';
   $('#results').innerHTML = '';
+}
+
+function openAdd() {
+  clearSearch();
   $('#dlg-add').showModal();
   if (!apiKey()) toast('Önce Ayarlar\'dan API anahtarını gir.');
   setTimeout(() => $('#q').focus(), 100);
@@ -205,10 +237,15 @@ $('#results').addEventListener('click', async e => {
   b.querySelector('.add').textContent = '…';
   try {
     const it = await fetchDetail(b.dataset.id);
-    upsert(it); render();
-    b.classList.add('added');
-    b.querySelector('.add').textContent = 'Eklendi';
+    upsert(it);
+    // Ana sayfaya dön; bir sonraki arama boş başlasın
+    clearSearch();
+    $('#dlg-add').close();
+    ui.text = ''; $('#filter-text').value = '';
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     toast(`“${it.title}” arşive eklendi`);
+    return;
   } catch (err) {
     b.querySelector('.add').textContent = '+';
     toast(err.message);
@@ -277,6 +314,7 @@ function renderDetail() {
       ${posterHtml(x)}
       <div>
         <h2>${esc(x.title)}</h2>
+        ${x.titleTr && x.titleTr !== x.title ? `<div class="d-tr">${esc(x.titleTr)}</div>` : ''}
         <div class="d-meta">${meta}</div>
         <div class="d-genres">${(x.genre || '').split(',').filter(Boolean).map(g => `<span>${esc(g.trim())}</span>`).join('')}</div>
       </div>
@@ -295,7 +333,10 @@ function renderDetail() {
 
     <label class="toggle">İzledim <input type="checkbox" id="chk-watched" ${x.watched ? 'checked' : ''}></label>
 
-    <p class="plot">${esc(x.plot || 'Konu bilgisi yok.')}</p>
+    ${x.plotTr
+      ? `<p class="plot">${esc(x.plotTr)}</p>
+         ${x.plot ? `<details class="plot-en"><summary>İngilizce konu</summary><p>${esc(x.plot)}</p></details>` : ''}`
+      : `<p class="plot">${esc(x.plot || 'Konu bilgisi yok.')}</p>`}
     ${kv('Yönetmen', x.director)}
     ${kv('Senaryo', x.writer)}
     ${kv('Oyuncular', x.actors)}
@@ -321,6 +362,7 @@ $('#detail-body').addEventListener('click', async e => {
   if (star) {
     const v = +star.dataset.v;
     x.myRating = x.myRating === v ? 0 : v; // aynı yıldıza tekrar dokununca sıfırla
+    if (x.myRating) x.watched = true;      // puan verilen izlenmiş sayılır
     save(); render(); renderDetail();
     return;
   }
@@ -349,18 +391,28 @@ $('#detail-body').addEventListener('input', e => {
 /* ===== Ayarlar ===== */
 function openSettings() {
   $('#api-key').value = apiKey();
+  $('#tmdb-key').value = tmdbKey();
   $('#settings-msg').textContent = '';
   if (!$('#dlg-settings').open) $('#dlg-settings').showModal();
 }
 
 $('#btn-save-key').addEventListener('click', async () => {
   const key = $('#api-key').value.trim();
+  const tkey = $('#tmdb-key').value.trim();
   localStorage.setItem(LS_KEY, key);
+  localStorage.setItem(LS_TMDB, tkey);
   const msg = $('#settings-msg');
-  if (!key) { msg.textContent = 'Anahtar silindi.'; return; }
-  msg.textContent = 'Anahtar deneniyor…';
-  try { await omdb({ i: 'tt0111161' }); msg.textContent = '✓ Anahtar çalışıyor.'; toast('Kaydedildi'); }
-  catch (err) { msg.textContent = '✕ ' + err.message; }
+  if (!key) { msg.textContent = 'OMDb anahtarı boş — arama yapılamaz.'; return; }
+  msg.textContent = 'Anahtarlar deneniyor…';
+  const lines = [];
+  try { await omdb({ i: 'tt0111161' }); lines.push('✓ OMDb anahtarı çalışıyor.'); }
+  catch (err) { lines.push('✕ OMDb: ' + err.message); }
+  if (tkey) {
+    try { await tmdbFind('tt0111161', tkey); lines.push('✓ TMDB anahtarı çalışıyor (Türkçe konu açık).'); }
+    catch (err) { lines.push('✕ TMDB: ' + err.message); }
+  }
+  msg.textContent = lines.join(' ');
+  if (!lines.some(l => l.startsWith('✕'))) toast('Kaydedildi');
 });
 
 $('#btn-export').addEventListener('click', () => {

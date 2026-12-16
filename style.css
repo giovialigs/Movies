@@ -86,7 +86,7 @@ main { padding: 10px 14px calc(var(--safe-bottom) + 100px); }
 }
 .badge.mine { left: auto; right: 6px; background: #fff; }
 .seen {
-  position: absolute; bottom: 52px; right: 6px;
+  position: absolute; top: 30px; right: 6px;
   background: var(--ok); color: #062; width: 22px; height: 22px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700;
 }
@@ -120,20 +120,34 @@ main { padding: 10px 14px calc(var(--safe-bottom) + 100px); }
 
 /* Alttan açılan paneller */
 dialog.sheet {
-  width: 100%; max-width: 640px; max-height: 88vh;
-  margin: auto auto 0; padding: 14px 16px calc(var(--safe-bottom) + 18px);
+  /* Alttan sabitli; üstte çentik / durum çubuğu için her zaman boşluk kalır */
+  position: fixed; left: 0; right: 0; bottom: 0; top: auto;
+  width: 100%; max-width: 640px;
+  max-height: calc(88vh - var(--safe-top));
+  max-height: calc(88dvh - var(--safe-top));
+  margin: 0 auto; padding: 0 16px calc(var(--safe-bottom) + 18px);
   border: 0; border-radius: 18px 18px 0 0;
   background: var(--card); color: var(--text);
   overflow-y: auto; -webkit-overflow-scrolling: touch;
 }
-dialog.sheet.tall { max-height: 94vh; }
+dialog.sheet.tall {
+  max-height: calc(100vh - var(--safe-top) - 16px);
+  max-height: calc(100dvh - var(--safe-top) - 16px);
+}
 dialog::backdrop { background: rgba(0,0,0,.6); }
 dialog[open] { animation: up .22s ease-out; }
 @keyframes up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (min-width: 700px) {
-  dialog.sheet { margin: auto; border-radius: 18px; }
+  dialog.sheet { top: 0; margin: auto; border-radius: 18px; }
 }
-.sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+/* Başlık ve kapat düğmesi kaydırınca da üstte kalsın */
+.sheet-head {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; justify-content: space-between; align-items: center;
+  margin: 0 -16px 12px; padding: 12px 16px 8px;
+  background: var(--card);
+}
+.sheet-head .icon-btn { width: 40px; height: 40px; font-size: 18px; }
 
 .seg { display: flex; background: var(--card2); border-radius: 10px; padding: 3px; margin-bottom: 12px; }
 .seg button { flex: 1; border: 0; background: transparent; padding: 7px; border-radius: 8px; color: var(--muted); cursor: pointer; }
@@ -176,6 +190,11 @@ dialog[open] { animation: up .22s ease-out; }
 .rating.imdb b { color: var(--accent); }
 
 .plot { margin: 12px 0; }
+.d-tr { color: var(--text); opacity: .8; font-size: 15px; margin-top: 2px; }
+.card .m.tr { font-style: italic; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.plot-en { margin: -4px 0 12px; font-size: 14px; color: var(--muted); }
+.plot-en summary { cursor: pointer; }
+.plot-en p { margin: 6px 0 0; }
 .kv { font-size: 14px; margin: 4px 0; }
 .kv span { color: var(--muted); }
 
