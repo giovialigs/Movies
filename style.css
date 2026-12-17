@@ -223,3 +223,4 @@ dialog[open] { animation: up .22s ease-out; }
   box-shadow: 0 6px 20px rgba(0,0,0,.4);
 }
 .spinner { color: var(--muted); padding: 12px 0; text-align: center; }
+.toggle .when { color: var(--muted); font-size: 13px; margin-left: 6px; margin-right: auto; }

@@ -121,11 +121,16 @@
       <label class="btn">İçe aktar<input type="file" id="file-import" accept="application/json,.json" hidden></label>
     </div>
     <button class="btn wide" id="btn-refresh-all">Tüm puanları güncelle</button>
+
+    <h3>EMDB'den aktar</h3>
+    <p class="hint">EMDB'den dışa aktardığın CSV dosyasını seç. Puanların ve izlenme tarihlerin korunur; afiş ve konular arka planda IMDb'den tamamlanır.</p>
+    <label class="btn wide">EMDB CSV dosyası seç<input type="file" id="file-emdb" accept=".csv,text/csv,text/plain" hidden></label>
     <p class="hint" id="settings-msg"></p>
   </dialog>
 
   <div class="toast" id="toast" hidden></div>
 
+  <script src="emdb.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

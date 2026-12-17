@@ -25,6 +25,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
 const na = v => (!v || v === 'N/A') ? '' : v;
 const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const fmtRating = v => (Math.round(v * 10) / 10).toLocaleString('tr-TR');
+const fmtDate = s => /^\d{4}-\d\d-\d\d$/.test(s)
+  ? new Date(s + 'T12:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : s;
 
 let toastTimer;
 function toast(msg) {
@@ -124,8 +127,10 @@ function toItem(d) {
 function upsert(data) {
   const i = items.findIndex(x => x.id === data.id);
   if (i >= 0) {
-    const { watched, myRating, note, addedAt } = items[i];
-    items[i] = { ...data, watched, myRating, note, addedAt };
+    const old = items[i];
+    const { watched, myRating, note, addedAt, watchedAt, source } = old;
+    items[i] = { ...data, watched, myRating, note, addedAt, watchedAt, source,
+      titleTr: data.titleTr || old.titleTr || '', plotTr: data.plotTr || old.plotTr || '' };
   } else {
     items.unshift({ ...data, watched: false, myRating: 0, note: '', addedAt: Date.now() });
   }
@@ -173,7 +178,7 @@ function render() {
     <div class="card" data-id="${esc(x.id)}">
       ${posterHtml(x)}
       ${x.imdbRating ? `<span class="badge">★ ${esc(x.imdbRating)}</span>` : ''}
-      ${x.myRating ? `<span class="badge mine">${x.myRating}</span>` : ''}
+      ${x.myRating ? `<span class="badge mine">${fmtRating(x.myRating)}</span>` : ''}
       ${x.watched ? '<span class="seen">✓</span>' : ''}
       <div class="t">${esc(x.title)}</div>
       ${x.titleTr && x.titleTr !== x.title ? `<div class="m tr">${esc(x.titleTr)}</div>` : ''}
@@ -183,11 +188,59 @@ function render() {
   $('#empty').hidden = items.length > 0;
   const films = items.filter(x => x.type === 'movie').length;
   const watched = items.filter(x => x.watched).length;
+  const pending = items.filter(x => x.pending).length;
   $('#stats').textContent = items.length
     ? `${items.length} kayıt · ${films} film · ${items.length - films} dizi · ${watched} izlendi` +
-      (list.length !== items.length ? ` — ${list.length} gösteriliyor` : '')
+      (list.length !== items.length ? ` — ${list.length} gösteriliyor` : '') +
+      (pending ? ` · ⟳ ${pending} kaydın IMDb bilgisi ${sync.stopped ? 'bekliyor — ' + sync.stopped : 'alınıyor…'}` : '')
     : '';
 }
+
+/* ===== Aktarılan kayıtların IMDb bilgilerini arka planda tamamla ===== */
+const sync = { running: false, stopped: '' };
+
+async function syncPending() {
+  if (sync.running || !apiKey() || !navigator.onLine) return;
+  sync.running = true; sync.stopped = '';
+  let n = 0;
+  try {
+    for (;;) {
+      const x = items.find(i => i.pending);
+      if (!x) break;
+      try {
+        if (x.id.startsWith('emdb-')) {
+          // IMDb numarası olmayan kayıt: ad ve yılla ara
+          const r = (await searchTitles(x.title, '', x.year)).find(s => s.Type === 'movie' || s.Type === 'series');
+          if (!r) throw new Error('Bulunamadı.');
+          const data = await fetchDetail(r.imdbID);
+          items = items.filter(i => i !== x);
+          if (!items.some(i => i.id === data.id)) {
+            items.push({ ...data, watched: x.watched, myRating: x.myRating, note: x.note,
+              addedAt: x.addedAt, watchedAt: x.watchedAt, source: x.source });
+          }
+          save();
+        } else {
+          upsert(await fetchDetail(x.id));
+        }
+      } catch (err) {
+        if (/anahtar|limit|İnternet/i.test(err.message)) {
+          sync.stopped = /limit/i.test(err.message) ? 'günlük sınır doldu, yarın devam eder' : err.message;
+          break;
+        }
+        // Bulunamayan kayıt EMDB'deki bilgileriyle kalır
+        x.pending = false; x.failed = true; save();
+      }
+      if (++n % 8 === 0) render();
+      await sleep(150);
+    }
+  } finally {
+    sync.running = false;
+    render();
+  }
+}
+
+window.addEventListener('online', syncPending);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncPending(); });
 
 /* ===== Ekleme ===== */
 function clearSearch() {
@@ -326,12 +379,13 @@ function renderDetail() {
       <div class="rating"><b>${esc(x.mc || '–')}</b><small>Metacritic</small></div>
     </div>
 
-    <div class="my-label"><b>Benim puanım</b><span id="my-val">${x.myRating ? x.myRating + '/10' : 'Puanlanmadı'}</span></div>
+    <div class="my-label"><b>Benim puanım</b><span id="my-val">${x.myRating ? fmtRating(x.myRating) + '/10' : 'Puanlanmadı'}</span></div>
     <div class="stars" id="stars">
-      ${Array.from({ length: 10 }, (_, i) => `<button data-v="${i + 1}" class="${i < x.myRating ? 'on' : ''}" aria-label="${i + 1}">★</button>`).join('')}
+      ${Array.from({ length: 10 }, (_, i) => `<button data-v="${i + 1}" class="${i < Math.round(x.myRating) ? 'on' : ''}" aria-label="${i + 1}">★</button>`).join('')}
     </div>
 
-    <label class="toggle">İzledim <input type="checkbox" id="chk-watched" ${x.watched ? 'checked' : ''}></label>
+    <label class="toggle">İzledim${x.watchedAt ? ` <small class="when">${esc(fmtDate(x.watchedAt))}</small>` : ''}<input type="checkbox" id="chk-watched" ${x.watched ? 'checked' : ''}></label>
+    ${x.pending ? '<p class="hint">⟳ IMDb bilgileri arka planda alınıyor…</p>' : ''}
 
     ${x.plotTr
       ? `<p class="plot">${esc(x.plotTr)}</p>
@@ -412,7 +466,7 @@ $('#btn-save-key').addEventListener('click', async () => {
     catch (err) { lines.push('✕ TMDB: ' + err.message); }
   }
   msg.textContent = lines.join(' ');
-  if (!lines.some(l => l.startsWith('✕'))) toast('Kaydedildi');
+  if (!lines.some(l => l.startsWith('✕'))) { toast('Kaydedildi'); syncPending(); }
 });
 
 $('#btn-export').addEventListener('click', () => {
@@ -438,6 +492,30 @@ $('#file-import').addEventListener('change', async e => {
     save(); render();
     $('#settings-msg').textContent = `✓ ${added} yeni kayıt içe aktarıldı.`;
   } catch { $('#settings-msg').textContent = '✕ Dosya okunamadı (geçerli bir yedek değil).'; }
+  e.target.value = '';
+});
+
+$('#file-emdb').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const msg = $('#settings-msg');
+  try {
+    const incoming = EMDB.toItems(EMDB.parseCsv(await f.text()));
+    if (!incoming.length) throw new Error();
+    let added = 0, merged = 0;
+    for (const it of incoming) {
+      const old = items.find(x => x.id === it.id);
+      if (!old) { items.push(it); added++; continue; }
+      // Zaten arşivdeyse sadece boş kişisel alanları doldur
+      if (!old.myRating && it.myRating) old.myRating = it.myRating;
+      if (!old.watched && it.watched) old.watched = true;
+      if (!old.watchedAt && it.watchedAt) old.watchedAt = it.watchedAt;
+      merged++;
+    }
+    save(); render();
+    msg.textContent = `✓ ${added} yeni kayıt eklendi` + (merged ? `, ${merged} kayıt zaten vardı` : '') +
+      '. IMDb bilgileri arka planda tamamlanıyor; uygulamayı açık tutman yeterli.';
+    syncPending();
+  } catch { msg.textContent = '✕ Dosya okunamadı. EMDB\'den CSV olarak dışa aktarılmış dosyayı seç.'; }
   e.target.value = '';
 });
 
@@ -486,6 +564,7 @@ $$('dialog').forEach(d => {
 
 render();
 if (!apiKey()) setTimeout(openSettings, 400);
+else syncPending();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
