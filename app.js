@@ -25,6 +25,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
 const na = v => (!v || v === 'N/A') ? '' : v;
 const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Aramada Türkçe harf ve aksan farklarını yok say: "kirmizi" → "Kırmızı", "amelie" → "Amélie"
+const fold = s => String(s ?? '').toLocaleLowerCase('tr')
+  .replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
+  .normalize('NFD').replace(/[̀-ͯ]/g, '');
 const fmtRating = v => (Math.round(v * 10) / 10).toLocaleString('tr-TR');
 const fmtDate = s => /^\d{4}-\d\d-\d\d$/.test(s)
   ? new Date(s + 'T12:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : s;
@@ -70,19 +74,57 @@ function fetchByTitle(title, year) {
 }
 
 /* ===== TMDB (Türkçe konu ve ad) ===== */
-async function tmdbFind(imdbID, key = tmdbKey()) {
-  const url = new URL(`https://api.themoviedb.org/3/find/${encodeURIComponent(imdbID)}`);
-  url.search = new URLSearchParams({ external_source: 'imdb_id', language: 'tr-TR' });
+async function tmdbGet(path, params = {}, key = tmdbKey()) {
+  const url = new URL('https://api.themoviedb.org/3/' + path);
+  url.search = new URLSearchParams({ language: 'tr-TR', ...params });
   const opts = {};
   // Kısa anahtar = v3 "API Key", uzun anahtar = v4 "Read Access Token"
   if (key.length > 40) opts.headers = { Authorization: 'Bearer ' + key };
   else url.searchParams.set('api_key', key);
-  const res = await fetch(url, opts);
+  let res;
+  try { res = await fetch(url, opts); }
+  catch { throw new Error('İnternet bağlantısı yok gibi görünüyor.'); }
   if (res.status === 401) throw new Error('TMDB anahtarı geçersiz.');
   if (!res.ok) throw new Error('TMDB yanıt vermedi.');
-  const d = await res.json();
-  const r = (d.movie_results || [])[0] || (d.tv_results || [])[0];
-  return r ? { plotTr: (r.overview || '').trim(), titleTr: (r.title || r.name || '').trim() } : {};
+  return res.json();
+}
+
+async function tmdbFind(imdbID, key = tmdbKey()) {
+  const d = await tmdbGet(`find/${encodeURIComponent(imdbID)}`, { external_source: 'imdb_id' }, key);
+  const mv = (d.movie_results || [])[0], tv = (d.tv_results || [])[0];
+  const r = mv || tv;
+  return r ? { plotTr: (r.overview || '').trim(), titleTr: (r.title || r.name || '').trim(),
+    tmdbId: (mv ? 'movie/' : 'tv/') + r.id } : {};
+}
+
+/* TMDB araması: yarım kelimeyle ve Türkçe adla da bulur */
+async function tmdbSearch(q, type, year) {
+  let path = 'search/multi';
+  const p = { query: q, include_adult: 'false' };
+  if (type === 'movie') { path = 'search/movie'; if (year) p.year = year; }
+  if (type === 'series') { path = 'search/tv'; if (year) p.first_air_date_year = year; }
+  const d = await tmdbGet(path, p);
+  return (d.results || [])
+    .map(r => ({ ...r, media_type: r.media_type || (type === 'series' ? 'tv' : 'movie') }))
+    .filter(r => r.media_type === 'movie' || r.media_type === 'tv')
+    .map(r => {
+      const isTv = r.media_type === 'tv';
+      return {
+        tmdbId: `${r.media_type}/${r.id}`,
+        title: (isTv ? r.name : r.title) || '',
+        original: (isTv ? r.original_name : r.original_title) || '',
+        year: ((isTv ? r.first_air_date : r.release_date) || '').slice(0, 4),
+        type: isTv ? 'series' : 'movie',
+        poster: r.poster_path ? 'https://image.tmdb.org/t/p/w154' + r.poster_path : '',
+      };
+    })
+    .filter(r => !year || type || r.year === String(year));
+}
+
+async function imdbIdFromTmdb(tmdbId) {
+  const d = await tmdbGet(`${tmdbId}/external_ids`);
+  if (!d.imdb_id) throw new Error('Bu yapımın IMDb kaydı yok, eklenemiyor.');
+  return d.imdb_id;
 }
 
 // Türkçe bilgi alınamazsa İngilizce veriyle devam edilir
@@ -140,12 +182,12 @@ function upsert(data) {
 
 /* ===== Liste ===== */
 function filtered() {
-  const t = ui.text.toLocaleLowerCase('tr');
+  const t = fold(ui.text);
   let list = items.filter(x =>
     (ui.type === 'all' || x.type === ui.type) &&
     (ui.status === 'all' || (ui.status === 'watched') === !!x.watched) &&
     (!t || [x.title, x.titleTr, x.genre, x.director, x.actors, x.year, x.note]
-      .some(v => String(v || '').toLocaleLowerCase('tr').includes(t))));
+      .some(v => fold(v).includes(t))));
   const by = {
     added: (a, b) => (b.addedAt || 0) - (a.addedAt || 0),
     imdb: (a, b) => (num(b.imdbRating) ?? -1) - (num(a.imdbRating) ?? -1),
@@ -265,9 +307,25 @@ $('#add-mode').addEventListener('click', e => {
 $('#form-search').addEventListener('submit', async e => {
   e.preventDefault();
   const box = $('#results');
-  box.innerHTML = '<div class="spinner">IMDb\'de aranıyor…</div>';
+  box.innerHTML = '<div class="spinner">Aranıyor…</div>';
+  const q = $('#q').value.trim(), type = $('#q-type').value, year = $('#q-year').value;
   try {
-    const res = await searchTitles($('#q').value.trim(), $('#q-type').value, $('#q-year').value);
+    if (!apiKey()) throw new Error('Önce Ayarlar\'dan OMDb API anahtarını gir.');
+    if (tmdbKey()) {
+      const res = await tmdbSearch(q, type, year);
+      if (!res.length) { box.innerHTML = '<div class="spinner">Sonuç yok.</div>'; return; }
+      box.innerHTML = res.map(r => {
+        const have = items.find(x => x.tmdbId === r.tmdbId);
+        const sub = r.original && r.original !== r.title ? `<small class="orig">${esc(r.original)}</small>` : '';
+        return `<button type="button" class="result ${have ? 'added' : ''}" ${have ? `data-id="${esc(have.id)}"` : ''} data-tmdb="${esc(r.tmdbId)}">
+          ${r.poster ? `<img src="${esc(r.poster)}" alt="" loading="lazy">` : '<div class="ph"></div>'}
+          <div class="info"><b>${esc(r.title)}</b>${sub}<small>${esc(r.year || '?')} · ${r.type === 'series' ? 'Dizi' : 'Film'}</small></div>
+          <span class="add">${have ? 'Ekli' : '+'}</span>
+        </button>`;
+      }).join('');
+      return;
+    }
+    const res = await searchTitles(q, type, year);
     const shown = res.filter(r => r.Type === 'movie' || r.Type === 'series');
     if (!shown.length) { box.innerHTML = '<div class="spinner">Sonuç yok.</div>'; return; }
     box.innerHTML = shown.map(r => {
@@ -289,7 +347,12 @@ $('#results').addEventListener('click', async e => {
   b.disabled = true;
   b.querySelector('.add').textContent = '…';
   try {
-    const it = await fetchDetail(b.dataset.id);
+    const id = b.dataset.id || await imdbIdFromTmdb(b.dataset.tmdb);
+    if (items.some(x => x.id === id)) {
+      // Zaten arşivde: detayını aç
+      clearSearch(); $('#dlg-add').close(); openDetail(id); return;
+    }
+    const it = await fetchDetail(id);
     upsert(it);
     // Ana sayfaya dön; bir sonraki arama boş başlasın
     clearSearch();
@@ -412,6 +475,7 @@ function renderDetail() {
 
 $('#detail-body').addEventListener('click', async e => {
   const x = items.find(i => i.id === currentId); if (!x) return;
+  if (e.target.closest('.d-top img.poster') && x.poster) { openPoster(x.poster); return; }
   const star = e.target.closest('#stars button');
   if (star) {
     const v = +star.dataset.v;
@@ -441,6 +505,18 @@ $('#detail-body').addEventListener('input', e => {
   const x = items.find(i => i.id === currentId); if (!x) return;
   if (e.target.id === 'note') { x.note = e.target.value; save(); }
 });
+
+/* ===== Tam ekran afiş ===== */
+function openPoster(src) {
+  const img = $('#poster-full-img');
+  // IMDb afişleri küçük gelir (SX300); büyük sürümünü iste, olmazsa küçüğe dön
+  const big = src.replace(/\._V1_.*?\.(jpg|png)$/i, '._V1_SX1200.$1');
+  img.onerror = () => { img.onerror = null; img.src = src; };
+  img.src = big;
+  $('#dlg-poster').showModal();
+}
+// Ekranın herhangi bir yerine dokununca kapanır
+$('#dlg-poster').addEventListener('click', () => $('#dlg-poster').close());
 
 /* ===== Ayarlar ===== */
 function openSettings() {

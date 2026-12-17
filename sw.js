@@ -1,5 +1,5 @@
 // Uygulama kabuğunu önbelleğe alır; IMDb/OMDb istekleri ve afişler her zaman ağdan gelir.
-const CACHE = 'arsiv-v4';
+const CACHE = 'arsiv-v6';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'emdb.js', 'manifest.json',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 

@@ -224,3 +224,17 @@ dialog[open] { animation: up .22s ease-out; }
 }
 .spinner { color: var(--muted); padding: 12px 0; text-align: center; }
 .toggle .when { color: var(--muted); font-size: 13px; margin-left: 6px; margin-right: auto; }
+
+/* Tam ekran afiş */
+.d-top img.poster { cursor: zoom-in; }
+dialog.poster-full {
+  width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none;
+  margin: 0; padding: calc(var(--safe-top) + 8px) 8px calc(var(--safe-bottom) + 8px);
+  border: 0; background: #000; cursor: zoom-out;
+  display: none; align-items: center; justify-content: center;
+}
+dialog.poster-full[open] { display: flex; animation: fade .18s ease-out; }
+dialog.poster-full::backdrop { background: #000; }
+dialog.poster-full img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+.result .info small.orig { display: block; font-style: italic; }

@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <header class="topbar">
@@ -66,7 +66,7 @@
 
     <form id="form-search" class="add-pane" data-pane="single">
       <div class="row">
-        <input type="search" id="q" placeholder="Film veya dizi adı (İngilizce/orijinal)" autocomplete="off" required>
+        <input type="search" id="q" placeholder="Film veya dizi adı (Türkçe ya da orijinal)" autocomplete="off" required>
       </div>
       <div class="row">
         <select id="q-type">
@@ -95,6 +95,11 @@
       <button class="icon-btn" data-close>✕</button>
     </div>
     <div id="detail-body"></div>
+  </dialog>
+
+  <!-- Tam ekran afiş -->
+  <dialog id="dlg-poster" class="poster-full" aria-label="Afiş">
+    <img id="poster-full-img" alt="">
   </dialog>
 
   <!-- Ayarlar -->
@@ -131,7 +136,7 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script src="emdb.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="emdb.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
