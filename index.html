@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <header class="topbar">
@@ -124,13 +124,14 @@
 
     <h3>EMDB'den aktar</h3>
     <p class="hint">EMDB'den dışa aktardığın CSV dosyasını seç. Puanların ve izlenme tarihlerin korunur; afiş ve konular arka planda IMDb'den tamamlanır.</p>
-    <label class="btn wide">EMDB CSV dosyası seç<input type="file" id="file-emdb" accept=".csv,text/csv,text/plain" hidden></label>
+    <label class="btn wide">EMDB CSV dosyası seç<input type="file" id="file-emdb" accept=".csv,text/csv,text/comma-separated-values,text/plain" hidden></label>
+    <p class="hint" id="emdb-msg"></p>
     <p class="hint" id="settings-msg"></p>
   </dialog>
 
   <div class="toast" id="toast" hidden></div>
 
-  <script src="emdb.js"></script>
-  <script src="app.js"></script>
+  <script src="emdb.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

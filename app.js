@@ -497,10 +497,12 @@ $('#file-import').addEventListener('change', async e => {
 
 $('#file-emdb').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
-  const msg = $('#settings-msg');
+  const msg = $('#emdb-msg');
+  msg.textContent = `“${f.name}” okunuyor…`;
   try {
+    if (typeof EMDB === 'undefined') throw new Error('emdb.js yüklenemedi — GitHub\'a emdb.js dosyasını da yüklediğinden emin ol.');
     const incoming = EMDB.toItems(EMDB.parseCsv(await f.text()));
-    if (!incoming.length) throw new Error();
+    if (!incoming.length) throw new Error('Dosyada film bulunamadı. EMDB\'den CSV olarak dışa aktarılmış dosyayı seç.');
     let added = 0, merged = 0;
     for (const it of incoming) {
       const old = items.find(x => x.id === it.id);
@@ -511,11 +513,22 @@ $('#file-emdb').addEventListener('change', async e => {
       if (!old.watchedAt && it.watchedAt) old.watchedAt = it.watchedAt;
       merged++;
     }
-    save(); render();
-    msg.textContent = `✓ ${added} yeni kayıt eklendi` + (merged ? `, ${merged} kayıt zaten vardı` : '') +
-      '. IMDb bilgileri arka planda tamamlanıyor; uygulamayı açık tutman yeterli.';
+    save();
+    const text = `✓ ${added} yeni kayıt eklendi` + (merged ? `, ${merged} kayıt zaten vardı` : '') + '.';
+    msg.textContent = text;
+    // Ana sayfaya dön ve sonucu göster
+    $('#dlg-settings').close();
+    ui.type = 'all'; ui.status = 'all'; ui.text = ''; ui.sort = 'added';
+    $('#filter-text').value = ''; $('#filter-status').value = 'all'; $('#sort').value = 'added';
+    $$('#type-chips .chip').forEach(x => x.classList.toggle('active', x.dataset.type === 'all'));
+    render();
+    window.scrollTo({ top: 0 });
+    alert(text + '\n\nAfiş ve konular şimdi arka planda IMDb\'den alınıyor. İlerlemeyi üstteki satırda görebilirsin; bitene kadar uygulamayı açık tut.');
     syncPending();
-  } catch { msg.textContent = '✕ Dosya okunamadı. EMDB\'den CSV olarak dışa aktarılmış dosyayı seç.'; }
+  } catch (err) {
+    msg.textContent = '✕ ' + (err.message || 'Dosya okunamadı.');
+    alert('Aktarma yapılamadı:\n' + (err.message || 'Dosya okunamadı. EMDB\'den CSV olarak dışa aktarılmış dosyayı seç.'));
+  }
   e.target.value = '';
 });
 
